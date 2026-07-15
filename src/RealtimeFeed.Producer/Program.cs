@@ -11,7 +11,8 @@ var feedOptions = EnvironmentFeedOptions.Load();
 
 builder.Services.AddRealtimeFeedInfrastructure(feedOptions);
 builder.Services.AddSingleton(_ => new MarketTickFeedSimulator(feedOptions.Symbols));
-builder.Services.AddSingleton<PublishRealtimeFeedUseCase>();
+builder.Services.AddSingleton<EnqueueRealtimeFeedUseCase>();
+builder.Services.AddSingleton<DispatchOutboxMessagesUseCase>();
 builder.Services.AddHostedService<ProducerWorker>();
 
 await builder.Build().RunAsync();

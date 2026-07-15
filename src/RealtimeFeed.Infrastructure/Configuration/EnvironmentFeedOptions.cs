@@ -13,7 +13,10 @@ public static class EnvironmentFeedOptions
             ConsumerGroupId = ReadSetting("CONSUMER_GROUP_ID", FeedOptions.DefaultConsumerGroupId),
             Symbols = ReadSetting("FEED_SYMBOLS", "AAPL,MSFT,PTT,KBANK,BTCUSDT")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-            PublishInterval = TimeSpan.FromMilliseconds(ReadIntSetting("FEED_INTERVAL_MS", 500))
+            PublishInterval = TimeSpan.FromMilliseconds(ReadIntSetting("FEED_INTERVAL_MS", 500)),
+            OutboxDispatchInterval = TimeSpan.FromMilliseconds(ReadIntSetting("OUTBOX_DISPATCH_INTERVAL_MS", 500)),
+            OutboxBatchSize = ReadIntSetting("OUTBOX_BATCH_SIZE", 20),
+            OutboxDatabasePath = ReadSetting("OUTBOX_DB_PATH", FeedOptions.DefaultOutboxDatabasePath)
         };
     }
 

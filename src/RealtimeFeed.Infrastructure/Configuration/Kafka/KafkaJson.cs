@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace RealtimeFeed.Infrastructure.Kafka;
+namespace RealtimeFeed.Infrastructure.Configuration.Kafka;
 
 internal static class KafkaJson
 {

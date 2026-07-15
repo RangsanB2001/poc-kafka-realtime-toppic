@@ -3,7 +3,7 @@ using Confluent.Kafka.Admin;
 using RealtimeFeed.Application.Abstractions;
 using RealtimeFeed.Application.Options;
 
-namespace RealtimeFeed.Infrastructure.Kafka;
+namespace RealtimeFeed.Infrastructure.Configuration.Kafka;
 
 public sealed class KafkaTopicProvisioner(FeedOptions options) : ITopicProvisioner
 {

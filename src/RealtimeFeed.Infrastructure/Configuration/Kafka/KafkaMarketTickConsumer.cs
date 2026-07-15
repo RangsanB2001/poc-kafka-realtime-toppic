@@ -6,7 +6,7 @@ using RealtimeFeed.Application.Models;
 using RealtimeFeed.Application.Options;
 using RealtimeFeed.Domain.Entities;
 
-namespace RealtimeFeed.Infrastructure.Kafka;
+namespace RealtimeFeed.Infrastructure.Configuration.Kafka;
 
 public sealed class KafkaMarketTickConsumer(FeedOptions options) : IMarketTickConsumer
 {

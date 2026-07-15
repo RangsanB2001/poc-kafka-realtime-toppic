@@ -1,6 +1,6 @@
-# Kafka Realtime Feed POC (.NET 8 / Worker Service / Clean Architecture)
+# Kafka Realtime Feed POC (.NET 8 / Worker Service / Clean Architecture / Outbox Pattern)
 
-This project is a Kafka realtime feed POC written in C#/.NET 8. The producer and consumer are implemented as .NET Worker Services using Generic Host, dependency injection, logging, graceful shutdown, and clean layer boundaries.
+This project is a Kafka realtime feed POC written in C#/.NET 8. The producer and consumer are implemented as .NET Worker Services using Generic Host, dependency injection, logging, graceful shutdown, clean layer boundaries, and a transactional outbox flow.
 
 ## Project Structure
 
@@ -8,8 +8,8 @@ This project is a Kafka realtime feed POC written in C#/.NET 8. The producer and
 src/
   RealtimeFeed.Domain/          Domain entities
   RealtimeFeed.Application/     Use cases, ports, app models, options
-  RealtimeFeed.Infrastructure/  Kafka adapters, DI registration, environment config
-  RealtimeFeed.Producer/        Producer Worker Service
+  RealtimeFeed.Infrastructure/  Kafka adapters, SQLite outbox, DI registration, environment config
+  RealtimeFeed.Producer/        Producer Worker Service and Outbox Dispatcher
   RealtimeFeed.Consumer/        Consumer Worker Service
 ```
 
@@ -20,29 +20,40 @@ Producer / Consumer -> Infrastructure -> Application -> Domain
 Producer / Consumer -> Application
 ```
 
-Kafka stays in `Infrastructure`. The `Application` layer depends only on ports:
+Kafka and SQLite stay in `Infrastructure`. The `Application` layer depends only on ports:
 
+- `IMarketTickOutboxWriter`
+- `IOutboxMessageStore`
 - `IMarketTickPublisher`
 - `IMarketTickConsumer`
 - `ITopicProvisioner`
 
-## Runtime Flow
+## Outbox Pattern Flow
 
 ```text
 ProducerWorker
-  -> PublishRealtimeFeedUseCase
+  -> EnqueueRealtimeFeedUseCase
+  -> IMarketTickOutboxWriter
+  -> SQLite transaction
+       1. INSERT market_ticks
+       2. INSERT outbox_messages
+  -> DispatchOutboxMessagesUseCase
+  -> IOutboxMessageStore.GetPendingAsync
   -> IMarketTickPublisher
   -> Kafka topic: realtime.feed.market-ticks
-  -> IMarketTickConsumer
-  -> ConsumeRealtimeFeedUseCase
+  -> IOutboxMessageStore.MarkAsPublishedAsync
   -> ConsumerWorker
 ```
 
+The producer no longer publishes directly to Kafka from the feed generation loop. It first saves the business record and the outbox message in the same SQLite transaction. A dispatcher loop then reads pending outbox rows, publishes them to Kafka, and marks them as published.
+
 ## Worker Behavior
 
-- `RealtimeFeed.Producer` runs `ProducerWorker` as a hosted background service.
-- `RealtimeFeed.Consumer` runs `ConsumerWorker` as a hosted background service.
-- Both services use `ILogger<T>` instead of direct `Console.WriteLine`.
+- `RealtimeFeed.Producer` runs one hosted worker with two internal loops:
+  - enqueue simulated feed data into SQLite outbox
+  - dispatch pending outbox messages to Kafka
+- `RealtimeFeed.Consumer` runs a hosted worker that consumes Kafka messages.
+- Both services use `ILogger<T>`.
 - `Ctrl+C` triggers graceful shutdown through the host cancellation token.
 - Kafka producer flushes before shutdown.
 - Consumer commits offsets after a message is yielded to the application flow.
@@ -82,6 +93,21 @@ dotnet run --project src\RealtimeFeed.Producer
 
 The producer creates the Kafka topic automatically if it does not already exist.
 
+## Outbox Database
+
+Default SQLite file:
+
+```text
+outbox/realtime-feed-outbox.db
+```
+
+Tables:
+
+- `market_ticks`: the local business table
+- `outbox_messages`: pending/published integration messages
+
+A published row has `published_at_utc` filled. Failed dispatch attempts increment `retry_count` and write `error`.
+
 ## Configuration
 
 Environment variables:
@@ -92,6 +118,9 @@ $env:KAFKA_TOPIC="realtime.feed.market-ticks"
 $env:FEED_SYMBOLS="AAPL,MSFT,PTT,KBANK,BTCUSDT"
 $env:FEED_INTERVAL_MS="250"
 $env:CONSUMER_GROUP_ID="realtime-feed-console"
+$env:OUTBOX_DB_PATH="outbox/realtime-feed-outbox.db"
+$env:OUTBOX_DISPATCH_INTERVAL_MS="500"
+$env:OUTBOX_BATCH_SIZE="20"
 ```
 
 ## Stop
